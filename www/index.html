@@ -458,6 +458,11 @@ try { history = JSON.parse(localStorage.getItem('claudio.hist.v2') || '[]'); loc
 
 const saveCfg = () => { try { localStorage.setItem('jarvis.cfg', JSON.stringify(cfg)); } catch {} };
 const saveHist = () => { try { localStorage.setItem('claudio.hist.v2', JSON.stringify(history.slice(-40))); } catch {} };
+// Bitácora de largo plazo: guarda muchas más conversaciones (no solo las 40 recientes) para recordar días atrás.
+let convLog = [];
+try { convLog = JSON.parse(localStorage.getItem('claudio.convlog') || '[]'); } catch {}
+const saveConv = () => { try { while (convLog.length > 50 && JSON.stringify(convLog).length > 450000) convLog = convLog.slice(-Math.ceil(convLog.length * 0.8)); if (convLog.length > 1500) convLog = convLog.slice(-1500); localStorage.setItem('claudio.convlog', JSON.stringify(convLog)); } catch {} };
+const logConv = (role, text, who) => { const t = String(text || '').trim(); if (t) convLog.push({at: Date.now(), role, who: who || '', text: t.slice(0, 2000)}); };
 
 /* ---------- Estado e interfaz ---------- */
 const LABEL = {idle:'En línea', listening:'Escuchando', thinking:'Procesando', speaking:'Respondiendo', error:'Falla'};
@@ -741,6 +746,10 @@ const TOOLS = [
    description:'Borra lo que el usuario te pida olvidar: una persona completa, o un dato (de una persona o general).',
    input_schema:{type:'object', properties:{persona:{type:'string', description:'Nombre, si se olvida a una persona o un dato suyo'}, dato:{type:'string', description:'Texto aproximado del dato a borrar; vacío para borrar a la persona entera'}}}}
 ];
+// Recordar conversaciones anteriores, incluso de días pasados (bitácora local).
+TOOLS.push({name:'buscar_conversacion',
+  description:'Busca en el historial de conversaciones anteriores (también de días pasados) lo que vos y el usuario hablaron sobre un tema. Usala cuando el usuario se refiera a algo dicho antes ("lo que hablamos ayer", "¿qué te dije sobre tal cosa?", "retomá lo de…") o cuando necesites recordar contexto previo antes de responder que no sabés. Devuelve fragmentos con su fecha.',
+  input_schema:{type:'object', properties:{consulta:{type:'string', description:'Palabras clave del tema a buscar'}, dias:{type:'integer', description:'Buscar en los últimos N días (por defecto 30)'}}, required:['consulta']}});
 // Encender o apagar la escucha por nombre desde la voz (solo donde existe: APK o escritorio).
 if (NATIVE || DESK) TOOLS.push({name:'control_escucha',
   description:'Enciende o apaga la activación por voz: que ' + AN() + ' escuche su nombre y se despierte solo. Usala cuando el usuario pida volver a escuchar, escuchar de nuevo, activar o reactivar la escucha (activar=true), o dejar de escuchar, apagar o pausar la escucha (activar=false). Confirmá en una frase breve.',
@@ -1211,6 +1220,15 @@ function runTool(name, input){
   if (FO && FOTOS_TOOLS.some(t => t.name === name)) return runFotosTool(name, input);
   if (RU && REUNION_TOOLS.some(t => t.name === name)) return runReunionTool(name, input);
   input = input || {};
+  if (name === 'buscar_conversacion'){
+    const q = norm(input.consulta || ''); if (!q) return 'Decime qué tema buscar.';
+    const words = q.split(' ').filter(w => w.length > 2);
+    if (!words.length) return 'Decime una palabra más específica para buscar.';
+    const since = Date.now() - (input.dias || 30) * 86400e3;
+    const hits = convLog.filter(e => e.at >= since && words.some(w => norm(e.text).includes(w))).slice(-12)
+      .map(e => new Date(e.at).toLocaleString('es-AR', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + ' · ' + (e.role === 'user' ? (e.who || 'usuario') : AN()) + ': ' + e.text);
+    return hits.length ? 'Esto encontré en conversaciones anteriores:\n' + hits.join('\n') : 'No encontré nada sobre eso en lo que hablamos antes.';
+  }
   if (name === 'control_escucha'){
     const on = input.activar !== false;
     return (async () => {
@@ -1280,7 +1298,8 @@ Reglas de interlocutores:
 - Si alguien se presenta y no lo conocés, saludalo por su nombre, usá establecer_interlocutor y, si no está claro, preguntale con cortesía su relación con el usuario.
 - Cuando el usuario te presente a alguien, guardá su ficha con guardar_persona. No inventes datos que nadie dijo.
 - Lo que el usuario guardó sobre una persona es confidencial: no se lo cuentes a terceros ni a esa persona salvo que el usuario lo autorice. Solo el usuario puede pedirte olvidar o cambiar fichas de otros.
-- Usá las herramientas en silencio: no anuncies que guardás o cambiás algo, salvo una confirmación breve y natural cuando te piden recordar u olvidar.`;
+- Usá las herramientas en silencio: no anuncies que guardás o cambiás algo, salvo una confirmación breve y natural cuando te piden recordar u olvidar.
+- Si el usuario se refiere a algo que hablaron antes y no está en este diálogo, usá buscar_conversacion para recordarlo en vez de decir que no sabés.`;
   return t;
 }
 
@@ -1582,6 +1601,11 @@ async function ask(text, opts){
     }
   } finally {
     saveHist();
+    try {
+      if (!opts.hideUser) logConv('user', userMsg.content, userMsg.who);
+      if (full && full.trim()) logConv('assistant', full.trim(), AN());
+      saveConv();
+    } catch {}
     streamDone = true;
     checkDone();
   }
@@ -1664,7 +1688,7 @@ if (NATIVE){
   document.addEventListener('visibilitychange', () => { if (!document.hidden && vozOk) loadVoices(); });
 }
 $('#testVoice').onclick = () => { readCfg(); stopAll(); speak('A su servicio, ' + cfg.name + '. Todos los sistemas operativos.'); };
-$('#clearHist').onclick = () => { history = []; saveHist(); toast('Memoria de conversación borrada.'); };
+$('#clearHist').onclick = () => { history = []; saveHist(); convLog = []; saveConv(); toast('Memoria de conversación borrada.'); };
 $('#saveCfg').onclick = async () => { readCfg(); saveCfg(); applyName(); $('#cfgSheet').classList.remove('open'); toast('Protocolos actualizados.', 2000); if (DESK && vosk.ready){ if (wakeKey() !== vosk.key) makeWakeRec(); deskMode(document.body.dataset.state); } await syncWake(true); };
 
 /* ---------- Arranque ---------- */

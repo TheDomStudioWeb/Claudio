@@ -167,3 +167,6 @@ Se le puede pedir de viva voz: "Claudio, volvé a escuchar" / "activá la escuch
 
 ## Si se activaba solo con cualquier palabra (arreglado)
 En el teléfono, la activación por nombre se afinó: suma palabras señuelo que absorben los sonidos parecidos, exige que el nombre se pronuncie completo y al principio de la frase, y pide más confianza antes de despertarse. Si aun así se activa de más, bajá la Sensibilidad en Protocolos; si no te escucha, subila.
+
+## Memoria de largo plazo (recordar charlas de días atrás)
+Claudio guarda una bitácora local de las conversaciones (mucho más que las últimas charlas). Si le preguntás por algo que hablaron antes —"¿qué te dije sobre tal cosa?", "retomá lo de ayer", "lo que hablamos la semana pasada"— busca en esa bitácora y te lo recuerda con la fecha. Todo queda en el teléfono; no se envía a ningún lado. Para borrarla, usá "Borrar memoria de conversación" en Protocolos (también borra la bitácora).
