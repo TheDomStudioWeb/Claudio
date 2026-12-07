@@ -90,7 +90,8 @@ public class WakeWordService extends Service implements RecognitionListener {
             key = parts[parts.length - 1];
             sens = sp.getFloat("sens", 0.6f);
             // Sensibilidad alta = acepta coincidencias con menos confianza.
-            minConf = Math.max(0.2f, Math.min(0.95f, 1.2f - sens));
+            // Piso igualado al de escritorio (0,45) para no disparar con cualquier sonido parecido.
+            minConf = Math.max(0.45f, Math.min(0.95f, 1.3f - sens));
             paused = false;
         }
         Notification n = buildNotification();
@@ -114,7 +115,15 @@ public class WakeWordService extends Service implements RecognitionListener {
     }
 
     private void init() {
-        final String grammar = new JSONArray().put(key).put("[unk]").toString();
+        // Palabras señuelo: absorben los sonidos parecidos para que el reconocedor no fuerce
+        // cualquier ruido a "claudio". Sin esto, al ser la única palabra válida, se dispara solo.
+        // Las que no estén en el modelo se ignoran sin error.
+        final JSONArray g = new JSONArray().put(key);
+        if ("claudio".equals(key)) {
+            for (String d : new String[]{"claro", "audio", "claudia", "radio", "clase", "clave", "cuando", "gracias", "aplaudo"}) g.put(d);
+        }
+        g.put("[unk]");
+        final String grammar = g.toString();
         io.execute(() -> {
             try {
                 if (model == null) model = new Model(ensureModel());
@@ -229,9 +238,13 @@ public class WakeWordService extends Service implements RecognitionListener {
         try {
             JSONArray res = new JSONObject(hypothesis).optJSONArray("result");
             if (res == null) return;
-            for (int i = 0; i < res.length(); i++) {
+            // El nombre debe estar entre las dos primeras palabras de la frase, bien pronunciado
+            // (al menos 0,3 s) y con buena confianza. Así no se cuela en medio de una charla.
+            int n = Math.min(2, res.length());
+            for (int i = 0; i < n; i++) {
                 JSONObject w = res.getJSONObject(i);
-                if (key.equals(w.optString("word")) && w.optDouble("conf", 0) >= minConf) {
+                double dur = w.optDouble("end", 0) - w.optDouble("start", 0);
+                if (key.equals(w.optString("word")) && w.optDouble("conf", 0) >= minConf && dur >= 0.30) {
                     onWake();
                     return;
                 }

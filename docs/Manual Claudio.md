@@ -158,3 +158,12 @@ Claudio puede sacar fotos y grabar videos **sin abrir la app de cámara**. Todo 
 
 ## La imagen de Claudio
 En pantalla Claudio se muestra con su imagen holográfica animada: el anillo azul gira alrededor de la carita cuando escucha (más rápido) o habla (la carita late con la voz). Al pensar, el anillo se vuelve dorado, gira como una moneda y se convierte en una esfera de alambre con ojos y órbitas doradas girando; en rojo si hubo un error.
+
+## Parte del día (anticipación, estilo JARVIS)
+Si está activado (⚙ Protocolos → "Parte del día al abrir"), al abrir la app en el teléfono Claudio saluda una vez y da un resumen hablado del día: próximos eventos de la agenda y mensajes sin responder que parezcan importantes. Lo hace una sola vez por día; si no hay nada para destacar, lo dice en una frase. Solo en el teléfono (usa agenda y mensajes). Para apagarlo, destildá esa opción en Protocolos.
+
+## Encender y apagar la escucha por voz hablando
+Se le puede pedir de viva voz: "Claudio, volvé a escuchar" / "activá la escucha" para que vuelva a escuchar su nombre, o "dejá de escuchar" / "pausá la escucha" para que deje de hacerlo. Antes solo entendía frases muy exactas; ahora lo resuelve con cualquier forma de pedirlo.
+
+## Si se activaba solo con cualquier palabra (arreglado)
+En el teléfono, la activación por nombre se afinó: suma palabras señuelo que absorben los sonidos parecidos, exige que el nombre se pronuncie completo y al principio de la frase, y pide más confianza antes de despertarse. Si aun así se activa de más, bajá la Sensibilidad en Protocolos; si no te escucha, subila.

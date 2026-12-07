@@ -376,6 +376,7 @@ html.desk.mini .core-hit, html.desk.mini .expand{display:grid}
     <div class="field"><label>Tono <span id="vPitch"></span></label><input type="range" id="cPitch" min=".5" max="1.5" step=".05"></div>
   </div>
   <label class="toggle"><div><span>Conversación continua</span><small>Vuelve a escuchar al terminar de hablar</small></div><input type="checkbox" id="cConv"></label>
+  <label class="toggle"><div><span>Parte del día al abrir</span><small>Al abrir la app, un resumen hablado con su agenda y mensajes del día (una vez por día). Solo en el teléfono.</small></div><input type="checkbox" id="cBrief"></label>
   <label class="toggle"><div><span>Búsqueda web</span><small>Para noticias, clima, precios y datos actuales</small></div><input type="checkbox" id="cWeb"></label>
   <div id="wakeBox" style="display:none">
     <label class="toggle"><div><span>Activación por voz</span><small id="wakeHint">Diga el nombre y empieza a escuchar, incluso con la app en segundo plano. Funciona sin internet.</small></div><input type="checkbox" id="cWake"></label>
@@ -740,6 +741,10 @@ const TOOLS = [
    description:'Borra lo que el usuario te pida olvidar: una persona completa, o un dato (de una persona o general).',
    input_schema:{type:'object', properties:{persona:{type:'string', description:'Nombre, si se olvida a una persona o un dato suyo'}, dato:{type:'string', description:'Texto aproximado del dato a borrar; vacío para borrar a la persona entera'}}}}
 ];
+// Encender o apagar la escucha por nombre desde la voz (solo donde existe: APK o escritorio).
+if (NATIVE || DESK) TOOLS.push({name:'control_escucha',
+  description:'Enciende o apaga la activación por voz: que ' + AN() + ' escuche su nombre y se despierte solo. Usala cuando el usuario pida volver a escuchar, escuchar de nuevo, activar o reactivar la escucha (activar=true), o dejar de escuchar, apagar o pausar la escucha (activar=false). Confirmá en una frase breve.',
+  input_schema:{type:'object', properties:{activar:{type:'boolean', description:'true para empezar a escuchar el nombre; false para dejar de escuchar'}}, required:['activar']}});
 
 /* ---------- Asistente del teléfono (solo APK) ---------- */
 const ACTIONS = new Set(['crear_evento','modificar_evento','borrar_evento','responder_mensaje','enviar_whatsapp','enviar_sms','llamar','copiar_archivos','limpiar_originales','restaurar_archivos']);
@@ -1206,6 +1211,20 @@ function runTool(name, input){
   if (FO && FOTOS_TOOLS.some(t => t.name === name)) return runFotosTool(name, input);
   if (RU && REUNION_TOOLS.some(t => t.name === name)) return runReunionTool(name, input);
   input = input || {};
+  if (name === 'control_escucha'){
+    const on = input.activar !== false;
+    return (async () => {
+      cfg.wake = on; saveCfg();
+      try { $('#cWake').checked = on; } catch {}
+      try {
+        if (DESK){ if (on) deskMode(document.body.dataset.state); else vosk.mode = 'off'; notifyWake(); }
+        else if (WK){ if (on) await WK.start({sensitivity: cfg.sens, name: AN()}); else await WK.stop(); }
+      } catch (e){ return 'No pude cambiar la escucha: ' + ((e && e.message) || e); }
+      return on
+        ? 'Escucha por nombre activada. Diga "' + AN() + '" cuando me necesite.'
+        : 'Escucha por nombre en pausa. Toque el círculo o el atajo para hablarme.';
+    })();
+  }
   try {
     if (name === 'establecer_interlocutor'){
       if (input.es_usuario || isOwnerName(input.nombre)){ mem.speaker = null; saveMem(); renderWho(); return 'Ahora habla el usuario.'; }
@@ -1493,8 +1512,9 @@ const esCierre = nt => { const w = nt.split(' ').filter(Boolean); return w.lengt
 // Despedida con algo más ("chau Claudio, gracias por lo de hoy"): responde una vez y no vuelve a abrir el micrófono.
 const esDespedidaLarga = nt => nt.split(' ').length <= 12 && /\b(chau|chao|adios|hasta luego|nos vemos|eso es todo|nada mas por hoy)\b/.test(nt);
 const NOESCUCHAR_RE = /(deja(s|r)? de escuchar|no (me )?escuches|apaga(r)? la escucha|pausa la escucha)/;
-const SIESCUCHAR_RE = /((re)?activa(r|me)? (la )?(escucha|activacion)( por (voz|nombre))?|(prende|prendeme|enciende|encende)(r)? la escucha|(vuelve|volve|volver) a escuchar( mi nombre| por nombre)?|escucha(me)? (mi )?nombre|escuchame otra vez)/;
-async function ask(text){
+const SIESCUCHAR_RE = /((re)?activa(r|me|s)? (la )?(escucha|activacion)( por (voz|nombre))?|(prende|prendeme|enciende|encende)(r)? la escucha|(vuelve|volve|volver|vuelvas|volves|podes volver) a (escuchar|escucharme)( mi nombre| por nombre)?|escucha(r|me|rme)? (mi )?nombre|escucha(me)? (otra vez|de nuevo|de vuelta))/;
+async function ask(text, opts){
+  opts = opts || {};
   const nt = norm(text).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (NOESCUCHAR_RE.test(nt)){ // apagar la escucha por nombre desde la voz
     cfg.wake = false; saveCfg(); stopAll(); followCount = FOLLOW_MAX; if (DESK) vosk.mode = 'off'; if (WK) WK.stop().catch(() => {});
@@ -1510,7 +1530,7 @@ async function ask(text){
   stopAll(); stopped = false; ask._cierre = esDespedidaLarga(nt);
   if (mem.speaker && Date.now() - mem.lastAt > 20 * 60e3){ mem.speaker = null; renderWho(); } // tras 20 min, vuelve a ser usted
   mem.lastAt = Date.now(); saveMem(); ask._retried = false; ask.turn++;
-  capUser(text); capBot('');
+  capUser(opts.hideUser ? '' : text); capBot('');
   const userMsg = {role:'user', content:text, who: speakerLabel(), at: Date.now()};
   const trace = [];
   history.push(userMsg);
@@ -1621,12 +1641,12 @@ $('#who').onclick = () => { mem.speaker = null; saveMem(); renderWho(); toast('A
 function fillCfg(){
   $('#cKey').value = cfg.key; $('#cGem').value = cfg.gem || ''; $('#cAai').value = cfg.aai || ''; $('#cGhTok').value = cfg.ghTok || ''; $('#cGhRepo').value = cfg.ghRepo || ''; $('#cAName').value = cfg.aname; $('#cOwner').value = cfg.owner; $('#cWake').checked = cfg.wake; $('#cSens').value = cfg.sens; refreshWakeUi(); $('#cModel').value = cfg.model; $('#cName').value = cfg.name; $('#cCtx').value = cfg.ctx;
   $('#cVoice').value = cfg.voice; $('#cRate').value = cfg.rate; $('#cPitch').value = cfg.pitch;
-  $('#cConv').checked = cfg.converse; $('#cWeb').checked = cfg.web; updRanges();
+  $('#cConv').checked = cfg.converse; $('#cWeb').checked = cfg.web; $('#cBrief').checked = cfg.brief !== false; updRanges();
 }
 function readCfg(){
   cfg = {...cfg, aname: $('#cAName').value.trim() || 'Claudio', owner: $('#cOwner').value.trim(), wake: $('#cWake').checked, sens: +$('#cSens').value, key: $('#cKey').value.trim(), gem: $('#cGem').value.trim(), aai: $('#cAai').value.trim(), ghTok: $('#cGhTok').value.trim(), ghRepo: $('#cGhRepo').value.trim(), model: $('#cModel').value, name: $('#cName').value.trim() || 'señor',
     ctx: $('#cCtx').value.trim(), voice: $('#cVoice').value, rate: +$('#cRate').value, pitch: +$('#cPitch').value,
-    converse: $('#cConv').checked, web: $('#cWeb').checked};
+    converse: $('#cConv').checked, web: $('#cWeb').checked, brief: $('#cBrief').checked};
 }
 function updRanges(){ $('#vSens').textContent = (+$('#cSens').value).toFixed(2); $('#vRate').textContent = (+$('#cRate').value).toFixed(2); $('#vPitch').textContent = (+$('#cPitch').value).toFixed(2); }
 $('#cRate').oninput = $('#cPitch').oninput = $('#cSens').oninput = updRanges;
@@ -1657,12 +1677,28 @@ function greeting(){
   const g = h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
   return `${g}, ${cfg.name || 'señor'}. ${AN()} en línea. ¿En qué puedo asistirle?`;
 }
+// Parte del día: anticipación estilo JARVIS. Al abrir, un resumen hablado con agenda y mensajes, una vez por día.
+const briefKey = () => new Date().toLocaleDateString('en-CA'); // AAAA-MM-DD en hora local
+async function briefing(){
+  if (!cfg.key || cfg.brief === false || !PH) return false;
+  if (localStorage.getItem('claudio_brief') === briefKey()) return false; // ya lo dio hoy
+  localStorage.setItem('claudio_brief', briefKey());
+  followCount = FOLLOW_MAX; // el parte no deja la escucha abierta
+  const h = new Date().getHours();
+  const saludo = h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
+  await ask('[Parte del día — iniciativa tuya, no lo pidió el usuario] Saludá UNA sola vez con "' + saludo + ', ' + (cfg.name || 'señor') + '" y dale un parte breve del día en una a tres oraciones. Consultá su agenda de hoy con ver_agenda (desde ahora hasta el final del día) y sus mensajes recientes con leer_mensajes, y mencioná solo lo relevante: próximos eventos y mensajes sin responder que parezcan importantes. Si no hay nada para destacar, decílo en una frase amable. No ofrezcas ayuda al final ni repitas el saludo.', {hideUser:true});
+  return true;
+}
 function bootDone(withGreeting){
   if ($('#boot').classList.contains('hide')) return;
   $('#boot').classList.add('hide');
   stopped = true; // el saludo no abre el micrófono solo
-  const g = greeting(); capBot(g);
-  if (withGreeting) speak(g);
+  if (cfg.key && withGreeting && cfg.brief !== false && PH){
+    briefing().then(ran => { if (!ran){ const g = greeting(); capBot(g); speak(g); } }).catch(() => { const g = greeting(); capBot(g); speak(g); });
+  } else {
+    const g = greeting(); capBot(g);
+    if (withGreeting) speak(g);
+  }
   if (!cfg.key) setTimeout(() => openSheet('#cfgSheet'), 2600);
   if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(() => {});
 }
