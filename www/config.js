@@ -13,7 +13,14 @@
    Mientras esto sea null, Claudio funciona igual que siempre: la memoria queda
    solo en este dispositivo y la clave de API nunca se mueve de acá. */
 
-window.CLAUDIO_FIREBASE_CONFIG = null;
+window.CLAUDIO_FIREBASE_CONFIG = {
+    apiKey: "AIzaSyDUxV_DDoVwODCTnSVQHYgz4Q7-NHws3H8",
+    authDomain: "claudio-app-b539c.firebaseapp.com",
+    projectId: "claudio-app-b539c",
+    storageBucket: "claudio-app-b539c.firebasestorage.app",
+    messagingSenderId: "499909881020",
+    appId: "1:499909881020:web:5e6a2ebbdcd772f84e74b9"
+  };
 
 /* Ejemplo de cómo queda una vez pegada tu configuración:
 
