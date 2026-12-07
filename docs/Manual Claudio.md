@@ -170,3 +170,15 @@ En el teléfono, la activación por nombre se afinó: suma palabras señuelo que
 
 ## Memoria de largo plazo (recordar charlas de días atrás)
 Claudio guarda una bitácora local de las conversaciones (mucho más que las últimas charlas). Si le preguntás por algo que hablaron antes —"¿qué te dije sobre tal cosa?", "retomá lo de ayer", "lo que hablamos la semana pasada"— busca en esa bitácora y te lo recuerda con la fecha. Todo queda en el teléfono; no se envía a ningún lado. Para borrarla, usá "Borrar memoria de conversación" en Protocolos (también borra la bitácora).
+
+## Nube: memoria compartida entre tus dispositivos (opcional y gratis)
+Claudio puede guardar su memoria en la nube para que la misma información aparezca en el teléfono y en la PC: las personas que conoce, los datos que guardaste, la bitácora de conversaciones y los manuales cargados. Es opcional y gratis (usa el plan Spark de Firebase, sin costo para el uso personal).
+
+Importante: **la clave de API de Anthropic nunca sube a la nube.** Vive solo en el dispositivo donde la cargaste. Lo mismo con las demás claves (Gemini, AssemblyAI, token de GitHub). Eso mantiene a Claudio gratis para vos más allá del costo de Anthropic.
+
+**Cómo se activa.** En `www/config.js` se pega la configuración de un proyecto de Firebase (pasos dentro del propio archivo). Mientras `config.js` tenga `null`, Claudio funciona igual que siempre, con la memoria solo en el teléfono. Con la configuración puesta, aparece en Protocolos una tarjeta "Nube" con el botón **Conectar con Google**. Al iniciar sesión, Claudio baja lo que haya en la nube, lo fusiona con lo local y, desde ahí, mantiene todo sincronizado al instante entre tus dispositivos.
+
+**Separación por cliente (base de la versión comercial).** Cada usuario que inicia sesión guarda su memoria bajo `clientes/{su-uid}`. Las reglas de seguridad (`firestore.rules`) hacen que nadie pueda leer ni escribir el árbol de otro usuario: la separación la garantiza el servidor, no solo la app. Tu cuenta es tu UID; un cliente futuro tiene el suyo y nunca ve tu memoria. Por eso esta misma base sirve después para vender Claudio con memoria separada por cliente.
+
+## Dirección de arte usada
+Claudio (asistente de voz JARVIS): concepto núcleo/orbe de IA, estructura de consola oscura con orbe central reactivo, gesto = el orbe que responde al estado (escuchando / procesando / hablando). La tarjeta de nube reusa el estilo de campos existente, sin gesto nuevo.

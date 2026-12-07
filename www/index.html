@@ -318,6 +318,15 @@ html.desk.mini .core-hit, html.desk.mini .expand{display:grid}
 <!-- Ajustes -->
 <div class="sheet" id="cfgSheet"><div class="panel">
   <h2>PROTOCOLOS <button class="icon-btn" data-close aria-label="Cerrar">✕</button></h2>
+  <div class="field" id="nubeBox" style="display:none">
+    <label>Nube (memoria compartida entre tus dispositivos)</label>
+    <small id="nubeEstado" style="display:block;color:var(--muted);margin-bottom:8px">Sin conectar.</small>
+    <div class="btns">
+      <button type="button" class="btn" id="nubeEntrar">Conectar con Google</button>
+      <button type="button" class="btn ghost" id="nubeSalir" style="display:none">Salir de la nube</button>
+    </div>
+    <small style="display:block;margin-top:8px">Tu memoria (personas, datos, bitácora y manuales) se guarda en tu cuenta y aparece en todos tus dispositivos. Cada usuario ve solo lo suyo. Tu clave de API nunca sube: vive solo en este dispositivo.</small>
+  </div>
   <div class="field">
     <label>Clave de API de Anthropic</label>
     <input type="password" id="cKey" placeholder="sk-ant-…">
@@ -429,6 +438,7 @@ html.desk.mini .core-hit, html.desk.mini .expand{display:grid}
 <div class="toast" id="toast"></div>
 
 <script src="capacitor.js"></script>
+<script src="config.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 // En la APK (Capacitor) se usan el reconocimiento y la voz nativos de Android; en el navegador, la Web Speech API.
@@ -456,12 +466,12 @@ try { cfg = {...DEF, ...JSON.parse(localStorage.getItem('jarvis.cfg') || '{}')};
 let history = [];
 try { history = JSON.parse(localStorage.getItem('claudio.hist.v2') || '[]'); localStorage.removeItem('jarvis.hist'); } catch {}
 
-const saveCfg = () => { try { localStorage.setItem('jarvis.cfg', JSON.stringify(cfg)); } catch {} };
+const saveCfg = () => { try { localStorage.setItem('jarvis.cfg', JSON.stringify(cfg)); } catch {} try { nube.tocar('cfg'); } catch {} };
 const saveHist = () => { try { localStorage.setItem('claudio.hist.v2', JSON.stringify(history.slice(-40))); } catch {} };
 // Bitácora de largo plazo: guarda muchas más conversaciones (no solo las 40 recientes) para recordar días atrás.
 let convLog = [];
 try { convLog = JSON.parse(localStorage.getItem('claudio.convlog') || '[]'); } catch {}
-const saveConv = () => { try { while (convLog.length > 50 && JSON.stringify(convLog).length > 450000) convLog = convLog.slice(-Math.ceil(convLog.length * 0.8)); if (convLog.length > 1500) convLog = convLog.slice(-1500); localStorage.setItem('claudio.convlog', JSON.stringify(convLog)); } catch {} };
+const saveConv = () => { try { while (convLog.length > 50 && JSON.stringify(convLog).length > 450000) convLog = convLog.slice(-Math.ceil(convLog.length * 0.8)); if (convLog.length > 1500) convLog = convLog.slice(-1500); localStorage.setItem('claudio.convlog', JSON.stringify(convLog)); } catch {} try { nube.tocar('conv'); } catch {} };
 const logConv = (role, text, who) => { const t = String(text || '').trim(); if (t) convLog.push({at: Date.now(), role, who: who || '', text: t.slice(0, 2000)}); };
 
 /* ---------- Estado e interfaz ---------- */
@@ -709,7 +719,139 @@ function listen(opts){
 /* ---------- Memoria de personas ---------- */
 let mem = {people:{}, facts:[], speaker:null, lastAt:0};
 try { mem = {...mem, ...JSON.parse(localStorage.getItem('claudio.mem') || '{}')}; } catch {}
-const saveMem = () => { try { localStorage.setItem('claudio.mem', JSON.stringify(mem)); } catch {} };
+const saveMem = () => { try { localStorage.setItem('claudio.mem', JSON.stringify(mem)); } catch {} try { nube.tocar('mem'); } catch {} };
+
+/* ---------- Nube: memoria en la nube, separada por cliente ----------
+   Opcional y gratis. Si existe window.CLAUDIO_FIREBASE_CONFIG (en config.js), Claudio
+   inicia sesión con Google y guarda su memoria bajo clientes/{uid}, aislada por usuario:
+   la tuya es tu UID; un cliente futuro tiene su propio UID y nunca ve la tuya.
+   La clave de API de Anthropic NUNCA sube a la nube: vive solo en este dispositivo.
+   Sin config, Claudio funciona igual que siempre, con la memoria solo local. */
+const NUBE_SECRETOS = ['key', 'gem', 'aai', 'ghTok', 'pvKey'];
+function fusionarMem(r){
+  if (!r || typeof r !== 'object') return;
+  const p = r.people || {};
+  for (const k in p){
+    const a = mem.people[k], b = p[k];
+    if (!a){ mem.people[k] = b; continue; }
+    a.name = b.name || a.name; a.relation = b.relation || a.relation; a.treatment = b.treatment || a.treatment;
+    a.notes = [...new Set([...(a.notes || []), ...(b.notes || [])])];
+  }
+  mem.facts = [...new Set([...(mem.facts || []), ...((r.facts) || [])])];
+  if ((r.lastAt || 0) > (mem.lastAt || 0)) mem.lastAt = r.lastAt;
+  saveMem();
+}
+function fusionarConv(arr){
+  if (!Array.isArray(arr)) return;
+  const seen = new Set(convLog.map(x => x.at + '|' + x.text));
+  for (const e of arr){ const k = e.at + '|' + e.text; if (!seen.has(k)){ convLog.push(e); seen.add(k); } }
+  convLog.sort((a, b) => a.at - b.at);
+  if (convLog.length > 1500) convLog = convLog.slice(-1500);
+  saveConv();
+}
+function fusionarCfg(c){
+  if (!c || typeof c !== 'object') return;
+  const prev = JSON.stringify(cfg);
+  for (const k in c){ if (NUBE_SECRETOS.includes(k)) continue; cfg[k] = c[k]; }
+  if (JSON.stringify(cfg) !== prev) saveCfg();
+}
+function fusionarManuales(arr){
+  if (!Array.isArray(arr)) return;
+  const by = {}; for (const m of manuals) by[m.id] = m;
+  for (const m of arr){ const o = by[m.id]; if (!o || (m.at || 0) >= (o.at || 0)) by[m.id] = m; }
+  manuals = Object.values(by);
+  saveManuals();
+}
+function refrescarTrasNube(){
+  try { applyName(); } catch {}
+  try { if ($('#pplSheet') && $('#pplSheet').classList.contains('open')) renderPeople(); } catch {}
+  try { if ($('#logSheet') && $('#logSheet').classList.contains('open')) renderLog(); } catch {}
+  try { renderManuals(); } catch {}
+  try { nube.refUi(); } catch {}
+}
+const nube = {
+  on: false, user: null, db: null, auth: null, listos: false, timers: {}, _subs: {},
+  cfgLocal(){ const c = {...cfg}; for (const k of NUBE_SECRETOS) delete c[k]; return c; },
+  async init(){
+    const C = window.CLAUDIO_FIREBASE_CONFIG;
+    if (!C || !C.apiKey) return false;
+    this.on = true;
+    if (this.listos) return true;
+    try {
+      const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+      await loadScript(base + 'firebase-app-compat.js');
+      await loadScript(base + 'firebase-auth-compat.js');
+      await loadScript(base + 'firebase-firestore-compat.js');
+      firebase.initializeApp(C);
+      this.auth = firebase.auth();
+      this.db = firebase.firestore();
+      try { await this.db.enablePersistence({synchronizeTabs: true}); } catch {}
+      this.listos = true;
+      this.auth.onAuthStateChanged(u => this.alCambiarSesion(u));
+      this.auth.getRedirectResult().catch(() => {});
+      return true;
+    } catch { this.listos = false; return false; }
+  },
+  async entrar(){
+    if (!await this.init()){ toast('La nube no está configurada en esta versión. Falta config.js.', 5000); return; }
+    const prov = new firebase.auth.GoogleAuthProvider();
+    try { await this.auth.signInWithPopup(prov); }
+    catch { try { await this.auth.signInWithRedirect(prov); } catch (e2){ toast('No se pudo iniciar sesión: ' + ((e2 && e2.message) || e2), 6000); } }
+  },
+  async salir(){ try { await this.auth.signOut(); } catch {} },
+  ref(doc){ return this.db.collection('clientes').doc(this.user.uid).collection('estado').doc(doc); },
+  async alCambiarSesion(u){
+    this.user = u; this.refUi();
+    if (!u){ Object.values(this._subs).forEach(f => { try { f(); } catch {} }); this._subs = {}; return; }
+    try {
+      await this.db.collection('clientes').doc(u.uid).set({perfil: {owner: cfg.owner || '', nombre: cfg.name || '', email: u.email || ''}, actualizado: Date.now()}, {merge: true});
+      await this.bajarYFusionar();
+      this.suscribir();
+      toast('Nube conectada: ' + (u.email || 'sesión iniciada') + '.', 3500);
+    } catch (e){ toast('Nube: ' + ((e && e.message) || e), 5000); }
+  },
+  async bajarYFusionar(){
+    const [m, b, a, ma] = await Promise.all([this.ref('memoria').get(), this.ref('bitacora').get(), this.ref('ajustes').get(), this.ref('manuales').get()]);
+    if (m.exists) fusionarMem(m.data());
+    if (b.exists) fusionarConv((b.data().log) || []);
+    if (a.exists) fusionarCfg(a.data().cfg || {});
+    if (ma.exists) fusionarManuales((ma.data().manuales) || []);
+    this.subirTodo();
+    refrescarTrasNube();
+  },
+  suscribir(){
+    const sub = (doc, fn) => {
+      if (this._subs[doc]) return;
+      this._subs[doc] = this.ref(doc).onSnapshot(s => {
+        if (!s.exists || s.metadata.hasPendingWrites) return; // ignora el eco de la propia escritura
+        fn(s.data()); refrescarTrasNube();
+      }, () => {});
+    };
+    sub('memoria', d => fusionarMem(d));
+    sub('bitacora', d => fusionarConv(d.log || []));
+    sub('ajustes', d => fusionarCfg(d.cfg || {}));
+    sub('manuales', d => fusionarManuales(d.manuales || []));
+  },
+  tocar(que){ if (!this.on || !this.user) return; clearTimeout(this.timers[que]); this.timers[que] = setTimeout(() => this.subir(que), 1500); },
+  async subir(que){
+    if (!this.user) return;
+    try {
+      if (que === 'mem') await this.ref('memoria').set({...mem, actualizado: Date.now()});
+      else if (que === 'conv') await this.ref('bitacora').set({log: convLog.slice(-1500), actualizado: Date.now()});
+      else if (que === 'cfg') await this.ref('ajustes').set({cfg: this.cfgLocal(), actualizado: Date.now()});
+      else if (que === 'manuales') await this.ref('manuales').set({manuales: manuals, actualizado: Date.now()});
+    } catch {}
+  },
+  subirTodo(){ ['mem', 'conv', 'cfg', 'manuales'].forEach(q => this.subir(q)); },
+  refUi(){
+    const box = $('#nubeBox'); if (!box) return;
+    if (!this.on){ box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    const est = $('#nubeEstado'), bE = $('#nubeEntrar'), bS = $('#nubeSalir');
+    if (this.user){ est.textContent = 'Conectada · ' + (this.user.email || 'sesión iniciada'); bE.style.display = 'none'; bS.style.display = 'inline-flex'; }
+    else { est.textContent = 'Sin conectar. Tu memoria vive solo en este dispositivo.'; bE.style.display = 'inline-flex'; bS.style.display = 'none'; }
+  }
+};
 const norm = t => String(t || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const ownerLabel = () => cfg.owner || 'el usuario';
 const isOwnerName = n => cfg.owner && norm(n).split(/\s+/)[0] === norm(cfg.owner).split(/\s+/)[0];
@@ -1142,7 +1284,7 @@ async function runReunionTool(name, i){
 let manuals = [];
 try { manuals = JSON.parse(localStorage.getItem('claudio.manuals') || '[]'); } catch {}
 const saveManuals = () => {
-  try { localStorage.setItem('claudio.manuals', JSON.stringify(manuals)); return true; }
+  try { localStorage.setItem('claudio.manuals', JSON.stringify(manuals)); try { nube.tocar('manuales'); } catch {} return true; }
   catch { toast('No hay espacio para guardar más manuales. Borre alguno.'); return false; }
 };
 const MAX_MANUAL = 80000; // caracteres por manual
@@ -1690,6 +1832,9 @@ if (NATIVE){
 $('#testVoice').onclick = () => { readCfg(); stopAll(); speak('A su servicio, ' + cfg.name + '. Todos los sistemas operativos.'); };
 $('#clearHist').onclick = () => { history = []; saveHist(); convLog = []; saveConv(); toast('Memoria de conversación borrada.'); };
 $('#saveCfg').onclick = async () => { readCfg(); saveCfg(); applyName(); $('#cfgSheet').classList.remove('open'); toast('Protocolos actualizados.', 2000); if (DESK && vosk.ready){ if (wakeKey() !== vosk.key) makeWakeRec(); deskMode(document.body.dataset.state); } await syncWake(true); };
+$('#nubeEntrar').onclick = () => nube.entrar();
+$('#nubeSalir').onclick = () => nube.salir();
+setTimeout(() => { nube.init().then(ok => { if (ok) nube.refUi(); }).catch(() => {}); }, 300);
 
 /* ---------- Arranque ---------- */
 const BOOT = ['> Inicializando núcleo de IA…', '> Calibrando sintetizador de voz…', '> Enlazando reconocimiento de voz…', '> Cargando protocolos personales…', '> Todos los sistemas en línea.'];

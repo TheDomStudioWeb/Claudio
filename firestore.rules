@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// Reglas de seguridad de la nube de Claudio.
+// Cada usuario (cliente) solo puede leer y escribir SU propio árbol clientes/{uid}.
+// Así la memoria de un cliente nunca es accesible por otro: la separación por
+// cliente está garantizada por el servidor, no solo por la app.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /clientes/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      match /{documentos=**} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+  }
+}
