@@ -823,6 +823,14 @@ const nube = {
       }
       return;
     }
+    if (DESK && DESK.onNube){
+      // Windows: Google no deja iniciar sesión dentro de la app, se hace en el navegador.
+      const a = new Uint8Array(16); crypto.getRandomValues(a);
+      this._estado = Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+      window.open('https://thedomstudioweb.github.io/Claudio/login-escritorio.html?port=' + encodeURIComponent(location.port) + '&state=' + this._estado);
+      toast('Se abrió tu navegador: tocá «Entrar con Google» ahí y volvé a Claudio.', 8000);
+      return;
+    }
     const prov = new firebase.auth.GoogleAuthProvider();
     prov.setCustomParameters({prompt: 'select_account'});
     try { await this.auth.signInWithPopup(prov); }
@@ -833,6 +841,14 @@ const nube = {
       if (c === 'auth/popup-blocked' && !DESK){ try { return await this.auth.signInWithRedirect(prov); } catch (e2){ e = e2; } }
       toast('No se pudo iniciar sesión: ' + nubeError(e), 9000);
     }
+  },
+  async alVolverDelNavegador(d){
+    if (!d || !this._estado || d.state !== this._estado){ toast('Inicio de sesión rechazado: no lo pidió este Claudio.', 5000); return; }
+    this._estado = null;
+    try {
+      if (!await this.init()) return;
+      await this.auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(d.id, d.at || null));
+    } catch (e){ toast('No se pudo iniciar sesión: ' + nubeError(e), 8000); }
   },
   async salir(){
     try { await this.auth.signOut(); } catch {}
@@ -1872,6 +1888,7 @@ $('#testVoice').onclick = () => { readCfg(); stopAll(); speak('A su servicio, ' 
 $('#clearHist').onclick = () => { history = []; saveHist(); convLog = []; saveConv(); toast('Memoria de conversación borrada.'); };
 $('#saveCfg').onclick = async () => { readCfg(); saveCfg(); applyName(); $('#cfgSheet').classList.remove('open'); toast('Protocolos actualizados.', 2000); if (DESK && vosk.ready){ if (wakeKey() !== vosk.key) makeWakeRec(); deskMode(document.body.dataset.state); } await syncWake(true); };
 $('#nubeEntrar').onclick = () => nube.entrar();
+if (DESK && DESK.onNube) DESK.onNube(d => nube.alVolverDelNavegador(d));
 $('#nubeSalir').onclick = () => nube.salir();
 setTimeout(() => { nube.init().then(ok => { if (ok) nube.refUi(); }).catch(() => {}); }, 300);
 

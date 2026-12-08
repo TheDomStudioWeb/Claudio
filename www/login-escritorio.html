@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claudio — Conectar la nube</title>
+<style>
+  :root { --bg:#02070d; --cyan:#3fe0ff; --txt:#cfefff; --muted:#7fa6b8; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:radial-gradient(circle at 50% 30%, #0a2233, var(--bg) 70%); color:var(--txt); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .card { width:min(420px, 92vw); padding:32px 28px; border:1px solid rgba(63,224,255,.35); border-radius:18px; background:rgba(4,18,28,.85); text-align:center; box-shadow:0 0 40px rgba(63,224,255,.12); }
+  .orb { width:72px; height:72px; margin:0 auto 18px; border-radius:50%; border:3px solid var(--cyan); box-shadow:0 0 24px var(--cyan), inset 0 0 18px rgba(63,224,255,.5); }
+  h1 { font-size:20px; letter-spacing:.12em; margin:0 0 10px; color:var(--cyan); }
+  p { color:var(--muted); line-height:1.5; margin:0 0 22px; font-size:15px; }
+  button { width:100%; padding:14px; font-size:16px; font-weight:600; border-radius:12px; border:1px solid var(--cyan); background:rgba(63,224,255,.12); color:var(--txt); cursor:pointer; }
+  button:hover { background:rgba(63,224,255,.22); }
+  button:disabled { opacity:.5; cursor:default; }
+  #estado { margin-top:16px; min-height:22px; font-size:14px; }
+  .firma { margin-top:26px; font-size:12px; color:var(--muted); }
+  .firma a { color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="orb"></div>
+  <h1>CLAUDIO · NUBE</h1>
+  <p>Iniciá sesión con tu cuenta de Google para conectar Claudio de Windows a tu memoria en la nube.</p>
+  <button id="entrar">Entrar con Google</button>
+  <div id="estado"></div>
+  <div class="firma">Hecho por <a href="https://thedomstudioweb.github.io/" target="_blank" rel="noopener">The DOM Studio Web</a></div>
+</div>
+<script src="config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+// Puente de login para Claudio de Windows: Google no deja iniciar sesión dentro de apps de escritorio,
+// así que se hace acá, en el navegador de verdad, y el token vuelve a Claudio por su servidor local (127.0.0.1).
+const q = new URLSearchParams(location.search);
+const port = q.get('port'), state = q.get('state');
+const est = document.getElementById('estado'), btn = document.getElementById('entrar');
+const ok = /^\d{2,5}$/.test(port || '') && /^[A-Za-z0-9]{16,64}$/.test(state || '');
+if (!ok) { btn.disabled = true; est.textContent = 'Abrí esta página desde Claudio para Windows (Protocolos → Nube → Conectar con Google).'; }
+firebase.initializeApp(window.CLAUDIO_FIREBASE_CONFIG);
+btn.onclick = async () => {
+  btn.disabled = true; est.textContent = 'Esperando a Google…';
+  try {
+    const prov = new firebase.auth.GoogleAuthProvider();
+    prov.setCustomParameters({ prompt: 'select_account' });
+    const r = await firebase.auth().signInWithPopup(prov);
+    const c = r.credential || {};
+    if (!c.idToken) throw new Error('Google no devolvió el token.');
+    await firebase.auth().signOut(); // la sesión queda en Claudio, no en este navegador
+    est.textContent = 'Listo. Volviendo a Claudio…';
+    const u = new URL('http://127.0.0.1:' + port + '/__nube');
+    u.searchParams.set('state', state); u.searchParams.set('id', c.idToken);
+    if (c.accessToken) u.searchParams.set('at', c.accessToken);
+    location.replace(u.toString());
+  } catch (e) {
+    btn.disabled = false;
+    est.textContent = (e && e.code === 'auth/popup-closed-by-user') ? 'Cerraste la ventana de Google. Probá de nuevo.' : 'No se pudo: ' + ((e && e.message) || e);
+  }
+};
+</script>
+</body>
+</html>

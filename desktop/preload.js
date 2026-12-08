@@ -7,5 +7,6 @@ contextBridge.exposeInMainWorld('claudioDesktop', {
   onMode: cb => ipcRenderer.on('desk:mode', (_e, mode) => cb(mode)),
   onHotkey: cb => ipcRenderer.on('desk:hotkey', () => cb()),
   wakeState: on => ipcRenderer.send('desk:wake-state', !!on),
-  onWakeToggle: cb => ipcRenderer.on('desk:wake-toggle', () => cb())
+  onWakeToggle: cb => ipcRenderer.on('desk:wake-toggle', () => cb()),
+  onNube: cb => ipcRenderer.on('desk:nube', (_e, data) => cb(data))
 });

@@ -180,7 +180,7 @@ Importante: **la clave de API de Anthropic nunca sube a la nube.** Vive solo en 
 
 **Cómo inicia sesión en cada equipo.**
 - **Teléfono (APK):** al tocar *Conectar con Google* aparece el selector de cuentas de Google del propio teléfono (login nativo), sin abrir el navegador. Si falla con un mensaje sobre la "huella SHA-1", falta cargar la huella de la APK en Firebase o el archivo `google-services.json` quedó viejo.
-- **Windows:** se abre una ventanita de Google dentro de Claudio, por encima del círculo. Si dice que falta autorizar «127.0.0.1», hay que agregarlo en Firebase > Authentication > Configuración > Dominios autorizados.
+- **Windows:** Google no permite iniciar sesión dentro de apps de escritorio, así que Claudio abre tu navegador en una página propia («Claudio · Nube»). Tocás **Entrar con Google**, elegís la cuenta y el navegador te devuelve a Claudio, que queda conectado. Después podés cerrar esa pestaña.
 - **Navegador (PWA):** ventana emergente de Google; el dominio `thedomstudioweb.github.io` tiene que estar autorizado en Firebase.
 - **Salir de la nube** cierra la sesión; en el teléfono, la próxima vez vuelve a preguntar qué cuenta usar.
 

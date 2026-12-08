@@ -44,6 +44,20 @@ function saveState() {
   try { fs.writeFileSync(STATE_FILE, JSON.stringify(state)); } catch {}
 }
 
+/* ---------- Vuelta del login de la nube ----------
+   Google no permite iniciar sesión dentro de apps de escritorio, así que Claudio abre el
+   navegador (login-escritorio.html en GitHub Pages) y el token vuelve acá. */
+function volverDelLogin(req, res) {
+  const q = new URL(req.url, 'http://127.0.0.1').searchParams;
+  const data = { state: q.get('state') || '', id: q.get('id') || '', at: q.get('at') || '' };
+  if (win && data.id) { win.webContents.send('desk:nube', data); setMode('full'); }
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end('<!DOCTYPE html><meta charset="utf-8"><title>Claudio</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#02070d;color:#cfefff;font-family:system-ui,Segoe UI,sans-serif;text-align:center">'
+    + '<div><h2 style="color:#3fe0ff;letter-spacing:.1em">' + (data.id ? 'LISTO' : 'ALGO FALLÓ') + '</h2><p>'
+    + (data.id ? 'Claudio ya recibió tu inicio de sesión. Podés cerrar esta pestaña.' : 'No llegó el inicio de sesión. Volvé a Claudio y probá de nuevo.')
+    + '</p></div><script>history.replaceState(null,"","/");</script>');
+}
+
 /* ---------- Servidor local para la app (micrófono y memoria necesitan un origen fijo) ---------- */
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json',
@@ -54,6 +68,7 @@ function startServer() {
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       let p = decodeURIComponent((req.url || '/').split('?')[0]);
+      if (p === '/__nube') return volverDelLogin(req, res);
       if (p === '/') p = '/index.html';
       const file = path.normalize(path.join(WWW, p));
       if (!file.startsWith(WWW)) { res.writeHead(403); return res.end(); }

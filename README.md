@@ -51,7 +51,7 @@ La memoria se sincroniza en Firestore bajo `clientes/{uid}` (reglas en `firestor
 | Dónde | Cómo inicia sesión | Qué necesita en Firebase |
 |---|---|---|
 | APK Android | Login **nativo** de Google (`@capacitor-firebase/authentication`, selector de cuentas del teléfono) | App Android `com.thedomstudio.jarvis` con la huella SHA-1 cargada y `android/app/google-services.json` en el repo |
-| Windows (Electron) | Ventana emergente de Google dentro de Claudio | Dominio autorizado `127.0.0.1` |
+| Windows (Electron) | Abre el navegador en `login-escritorio.html` (Pages); el token vuelve a Claudio por `127.0.0.1:48713/__nube` | Dominio autorizado `thedomstudioweb.github.io` |
 | PWA (navegador) | Ventana emergente de Google | Dominio autorizado `thedomstudioweb.github.io` |
 
 Huella de la APK (firma fija `android/app/debug.keystore`):
