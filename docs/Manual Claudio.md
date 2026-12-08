@@ -178,6 +178,12 @@ Importante: **la clave de API de Anthropic nunca sube a la nube.** Vive solo en 
 
 **Cómo se activa.** En `www/config.js` se pega la configuración de un proyecto de Firebase (pasos dentro del propio archivo). Mientras `config.js` tenga `null`, Claudio funciona igual que siempre, con la memoria solo en el teléfono. Con la configuración puesta, aparece en Protocolos una tarjeta "Nube" con el botón **Conectar con Google**. Al iniciar sesión, Claudio baja lo que haya en la nube, lo fusiona con lo local y, desde ahí, mantiene todo sincronizado al instante entre tus dispositivos.
 
+**Cómo inicia sesión en cada equipo.**
+- **Teléfono (APK):** al tocar *Conectar con Google* aparece el selector de cuentas de Google del propio teléfono (login nativo), sin abrir el navegador. Si falla con un mensaje sobre la "huella SHA-1", falta cargar la huella de la APK en Firebase o el archivo `google-services.json` quedó viejo.
+- **Windows:** se abre una ventanita de Google dentro de Claudio, por encima del círculo. Si dice que falta autorizar «127.0.0.1», hay que agregarlo en Firebase > Authentication > Configuración > Dominios autorizados.
+- **Navegador (PWA):** ventana emergente de Google; el dominio `thedomstudioweb.github.io` tiene que estar autorizado en Firebase.
+- **Salir de la nube** cierra la sesión; en el teléfono, la próxima vez vuelve a preguntar qué cuenta usar.
+
 **Separación por cliente (base de la versión comercial).** Cada usuario que inicia sesión guarda su memoria bajo `clientes/{su-uid}`. Las reglas de seguridad (`firestore.rules`) hacen que nadie pueda leer ni escribir el árbol de otro usuario: la separación la garantiza el servidor, no solo la app. Tu cuenta es tu UID; un cliente futuro tiene el suyo y nunca ve tu memoria. Por eso esta misma base sirve después para vender Claudio con memoria separada por cliente.
 
 ## Dirección de arte usada

@@ -18,6 +18,18 @@ let mode = 'mini';
 let state = { x: null, y: null, firstRun: true };
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Google rechaza iniciar sesión en navegadores "embebidos": se presenta como Chrome común.
+app.userAgentFallback = app.userAgentFallback.replace(/\s(Electron|claudio-desktop|Claudio)\/[^\s]+/gi, '');
+
+// Ventanas de inicio de sesión de la nube (Firebase + Google): se abren dentro de Claudio
+// para que el popup pueda avisarle a la app que terminó. El resto de los enlaces va al navegador.
+function esLogin(url) {
+  try {
+    if (url === 'about:blank') return true;
+    const h = new URL(url).hostname;
+    return h.endsWith('.firebaseapp.com') || h.endsWith('.web.app') || h === 'accounts.google.com' || h.endsWith('.googleusercontent.com');
+  } catch { return false; }
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -125,7 +137,20 @@ function createWindow() {
   win.on('close', e => {
     if (!app.isQuitting) { e.preventDefault(); win.hide(); }
   });
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (esLogin(url)) {
+      return { action: 'allow', overrideBrowserWindowOptions: {
+        width: 480, height: 680, frame: true, transparent: false, backgroundColor: '#ffffff',
+        resizable: true, skipTaskbar: false, alwaysOnTop: true, title: 'Claudio — Iniciar sesión con Google',
+        autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false }
+      } };
+    }
+    shell.openExternal(url); return { action: 'deny' };
+  });
+  win.webContents.on('did-create-window', child => {
+    child.setAlwaysOnTop(true, 'screen-saver'); // si no, queda detrás del círculo flotante
+    child.center(); child.focus();
+  });
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith('http://127.0.0.1:' + PORT)) { e.preventDefault(); shell.openExternal(url); }
   });

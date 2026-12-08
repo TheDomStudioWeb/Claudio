@@ -28,6 +28,13 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Revisar google-services.json (login nativo con Google)
+        run: |
+          if [ ! -s android/app/google-services.json ]; then
+            echo "::error::Falta android/app/google-services.json. Descargalo de la consola de Firebase (app Android com.thedomstudio.jarvis, con la huella SHA-1 cargada) y subilo a android/app/. Sin ese archivo la APK se cerraría al abrir, por eso no se compila; la versión anterior sigue en Releases."
+            exit 1
+          fi
+
       - name: Dependencias y sincronización
         run: |
           npm ci

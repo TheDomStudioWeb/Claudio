@@ -454,6 +454,7 @@ const RU = NATIVE ? CAP.registerPlugin('Reunion') : null;
 const AR = NATIVE ? CAP.registerPlugin('Archivos') : null;
 const CAM = NATIVE ? CAP.registerPlugin('Camara') : null;
 const FO = NATIVE ? CAP.registerPlugin('Fotos') : null;
+const FAUTH = NATIVE ? CAP.registerPlugin('FirebaseAuthentication') : null; // login nativo de Google (nube)
 var videoOn = false;
 let reunionOn = false;        // mientras graba una reunión, Claudio no escucha ni habla
 let pendingReunion = null;    // reunión pedida por voz: arranca cuando Claudio termina de responder
@@ -769,6 +770,17 @@ function refrescarTrasNube(){
   try { renderManuals(); } catch {}
   try { nube.refUi(); } catch {}
 }
+// Traduce los errores de Firebase a algo accionable (qué tocar en la consola).
+function nubeError(e){
+  const c = (e && e.code) || '', m = String((e && e.message) || e || '');
+  if (c === 'auth/unauthorized-domain') return 'falta autorizar «' + location.hostname + '» en Firebase > Authentication > Configuración > Dominios autorizados.';
+  if (c === 'auth/operation-not-allowed') return 'el acceso con Google no está activado en Firebase > Authentication.';
+  if (c === 'auth/popup-blocked') return 'la ventana de Google quedó bloqueada.';
+  if (c === 'auth/network-request-failed') return 'sin conexión a internet.';
+  if (/10:|DEVELOPER_ERROR|developer/i.test(m)) return 'la huella SHA-1 de la APK no está cargada en Firebase o el google-services.json es viejo.';
+  if (/No credentials|NoCredential/i.test(m)) return 'no hay cuentas de Google en el teléfono o falta la huella SHA-1 en Firebase.';
+  return (c ? c + ' — ' : '') + m;
+}
 const nube = {
   on: false, user: null, db: null, auth: null, listos: false, timers: {}, _subs: {},
   cfgLocal(){ const c = {...cfg}; for (const k of NUBE_SECRETOS) delete c[k]; return c; },
@@ -788,17 +800,44 @@ const nube = {
       try { await this.db.enablePersistence({synchronizeTabs: true}); } catch {}
       this.listos = true;
       this.auth.onAuthStateChanged(u => this.alCambiarSesion(u));
-      this.auth.getRedirectResult().catch(() => {});
+      this.auth.getRedirectResult().catch(e => { if (e && e.code) toast('Nube: ' + nubeError(e), 8000); });
       return true;
     } catch { this.listos = false; return false; }
   },
+  // Teléfono (APK): login NATIVO de Google (selector de cuentas de Android) y el token se pasa
+  // a Firebase web, que es el que usa Firestore. El login web por redirección no vuelve a la APK.
+  // Escritorio y navegador: ventana emergente (popup) de Google.
   async entrar(){
     if (!await this.init()){ toast('La nube no está configurada en esta versión. Falta config.js.', 5000); return; }
+    if (NATIVE){
+      const FA = FAUTH;
+      try {
+        const r = await FA.signInWithGoogle({skipNativeAuth: true});
+        const tok = r && r.credential && r.credential.idToken;
+        if (!tok) throw new Error('Google no devolvió el token de acceso. Revisá la huella SHA-1 en Firebase.');
+        await this.auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(tok));
+      } catch (e){
+        const m = String((e && e.message) || e);
+        if (/cancel/i.test(m)) return toast('Inicio de sesión cancelado.', 3000);
+        toast('No se pudo iniciar sesión: ' + nubeError(e), 8000);
+      }
+      return;
+    }
     const prov = new firebase.auth.GoogleAuthProvider();
+    prov.setCustomParameters({prompt: 'select_account'});
     try { await this.auth.signInWithPopup(prov); }
-    catch { try { await this.auth.signInWithRedirect(prov); } catch (e2){ toast('No se pudo iniciar sesión: ' + ((e2 && e2.message) || e2), 6000); } }
+    catch (e){
+      const c = (e && e.code) || '';
+      if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return toast('Inicio de sesión cancelado.', 3000);
+      // La redirección solo sirve en el navegador; en la app de Windows no vuelve.
+      if (c === 'auth/popup-blocked' && !DESK){ try { return await this.auth.signInWithRedirect(prov); } catch (e2){ e = e2; } }
+      toast('No se pudo iniciar sesión: ' + nubeError(e), 9000);
+    }
   },
-  async salir(){ try { await this.auth.signOut(); } catch {} },
+  async salir(){
+    try { await this.auth.signOut(); } catch {}
+    if (NATIVE){ try { await FAUTH.signOut(); } catch {} } // así la próxima vez deja elegir cuenta
+  },
   ref(doc){ return this.db.collection('clientes').doc(this.user.uid).collection('estado').doc(doc); },
   async alCambiarSesion(u){
     this.user = u; this.refUi();

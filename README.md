@@ -1,11 +1,16 @@
-# Claudio — asistente personal de voz
+# C.L.A.U.D.I.O.
+**C**ontrolador **L**ingüístico **A**utónomo y **U**nificado de **D**ispositivos, **I**ntegración y **O**rquestación
 
-Asistente de voz con IA (Claude) inspirado en J.A.R.V.I.S., el asistente de Tony Stark.
+> Asistente personal de voz con IA (Claude) inspirado en J.A.R.V.I.S. Un mismo código base para controlar tu ecosistema híbrido: **App nativa en Android (APK con Capacitor 8)** y **Web / PWA en PC**.
+
+- **Lingüístico:** Activación *offline* por palabra clave (*wake-word*) mediante **Vosk**, síntesis y reconocimiento de voz nativos, y grabación/transcripción de reuniones con identificación de hablantes vía **Gemini**.
+- **Autónomo:** Procesamiento local en segundo plano y gestión de credenciales (*API keys*) almacenadas exclusivamente en el dispositivo, sin intermediarios.
+- **Unificado:** Arquitectura multiplataforma sincronizada desde una única fuente (`www/`) compilada y desplegada automáticamente con **GitHub Actions**.
+- **Dispositivos, Integración y Orquestación:** Puente operativo entre teléfono, PC y aplicaciones externas mediante comandos de voz y protocolos configurables.
+
 El nombre es configurable desde Protocolos.
-Un mismo código, dos formas de usarlo:
 
-- **App Android (APK)** — usa el reconocimiento y la voz nativos de Android.
-- **Web / PWA** — para la PC o cualquier navegador (Chrome o Edge).
+---
 
 ## Descargar la app
 Cada cambio en `main` compila la APK automáticamente (GitHub Actions) y la publica en
@@ -39,6 +44,21 @@ con hablantes. Detalles en [docs/Manual Modo Reunion.md](docs/Manual%20Modo%20Re
 | `android/` | Proyecto Android generado por Capacitor 8. |
 | `assets/` | Ícono y splash fuente (regenerar con `npm run assets`). |
 | `.github/workflows/` | Compilación de la APK y publicación web. |
+
+## Nube (Firebase) e inicio de sesión con Google
+La memoria se sincroniza en Firestore bajo `clientes/{uid}` (reglas en `firestore.rules`). Las claves de API nunca suben.
+
+| Dónde | Cómo inicia sesión | Qué necesita en Firebase |
+|---|---|---|
+| APK Android | Login **nativo** de Google (`@capacitor-firebase/authentication`, selector de cuentas del teléfono) | App Android `com.thedomstudio.jarvis` con la huella SHA-1 cargada y `android/app/google-services.json` en el repo |
+| Windows (Electron) | Ventana emergente de Google dentro de Claudio | Dominio autorizado `127.0.0.1` |
+| PWA (navegador) | Ventana emergente de Google | Dominio autorizado `thedomstudioweb.github.io` |
+
+Huella de la APK (firma fija `android/app/debug.keystore`):
+- SHA-1: `A5:03:2C:A8:F9:F4:4B:B4:6E:8C:80:58:6B:31:5F:78:CD:10:66:7B`
+- SHA-256: `EA:07:B0:19:56:7F:F2:20:DB:A1:50:FC:DC:05:EA:0E:64:D0:7B:55:31:26:2A:0C:71:14:6E:AE:FC:12:03:EA`
+
+Sin `google-services.json` la compilación de la APK se frena a propósito (la app se cerraría al abrir).
 
 ## Desarrollo local (opcional)
 ```bash
