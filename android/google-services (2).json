@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "499909881020",
+    "project_id": "claudio-app-b539c",
+    "storage_bucket": "claudio-app-b539c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:499909881020:android:9c81f02d861af0594e74b9",
+        "android_client_info": {
+          "package_name": "com.thedomstudio.jarvis"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "499909881020-5gh6ai9mb62tkquhtf6pimt58udndoiv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.thedomstudio.jarvis",
+            "certificate_hash": "a5032ca8f9f44bb46e8c80586b315f78cd10667b"
+          }
+        },
+        {
+          "client_id": "499909881020-0ju9qgqg4r50fggije7b3dusefm6tkkg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCZR1tC3sx6K42bgaCO5ceS-BWHCkH3NW0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "499909881020-0ju9qgqg4r50fggije7b3dusefm6tkkg.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
