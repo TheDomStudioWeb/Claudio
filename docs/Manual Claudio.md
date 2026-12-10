@@ -162,6 +162,8 @@ En pantalla Claudio se muestra con su imagen holográfica animada: el anillo azu
 ## Parte del día (anticipación, estilo JARVIS)
 Si está activado (⚙ Protocolos → "Parte del día al abrir"), al abrir la app en el teléfono Claudio saluda una vez y da un resumen hablado del día: próximos eventos de la agenda y mensajes sin responder que parezcan importantes. Lo hace una sola vez por día; si no hay nada para destacar, lo dice en una frase. Solo en el teléfono (usa agenda y mensajes). Para apagarlo, destildá esa opción en Protocolos.
 
+**Con el Hub Comercial X5:** si en ⚙ Protocolos cargás la clave de solo lectura del Hub (la misma del widget del launcher), el parte del día también incluye cuántas entrevistas hay hoy y cuál es la próxima, los leads vencidos más atrasados con su asesor y si hubo alguna venta en las últimas 48 horas. Durante el día podés preguntarle "¿qué tengo hoy en el Hub?", "¿qué leads están vencidos?" o "¿hubo ventas?". Claudio solo lee el Hub: no carga ni modifica nada. Sin la clave, el parte sigue como antes (agenda y mensajes).
+
 ## Encender y apagar la escucha por voz hablando
 Se le puede pedir de viva voz: "Claudio, volvé a escuchar" / "activá la escucha" para que vuelva a escuchar su nombre, o "dejá de escuchar" / "pausá la escucha" para que deje de hacerlo. Antes solo entendía frases muy exactas; ahora lo resuelve con cualquier forma de pedirlo.
 

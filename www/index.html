@@ -349,6 +349,11 @@ html.desk.mini .core-hit, html.desk.mini .expand{display:grid}
     <small>Repositorio privado donde subir la transcripción y el informe de cada reunión, para revisarlos desde otra computadora o con Claude.</small>
   </div>
   <div class="field">
+    <label>Hub Comercial X5 (opcional)</label>
+    <input type="password" id="cHubKey" placeholder="clave de solo lectura del widget (LAUNCHER_KEY)" autocapitalize="off">
+    <small>La misma clave que usa el widget del launcher. Con ella Claudio suma al parte del día las entrevistas de hoy, los leads vencidos y las ventas recientes, y responde preguntas como "¿qué tengo hoy en el Hub?". Solo lectura. Se guarda solo en este dispositivo.</small>
+  </div>
+  <div class="field">
     <label>Núcleo de IA</label>
     <select id="cModel">
       <option value="claude-haiku-5-5">Haiku 5.5 — respuesta más rápida</option>
@@ -385,7 +390,7 @@ html.desk.mini .core-hit, html.desk.mini .expand{display:grid}
     <div class="field"><label>Tono <span id="vPitch"></span></label><input type="range" id="cPitch" min=".5" max="1.5" step=".05"></div>
   </div>
   <label class="toggle"><div><span>Conversación continua</span><small>Vuelve a escuchar al terminar de hablar</small></div><input type="checkbox" id="cConv"></label>
-  <label class="toggle"><div><span>Parte del día al abrir</span><small>Al abrir la app, un resumen hablado con su agenda y mensajes del día (una vez por día). Solo en el teléfono.</small></div><input type="checkbox" id="cBrief"></label>
+  <label class="toggle"><div><span>Parte del día al abrir</span><small>Al abrir la app, un resumen hablado con su agenda, mensajes y el Hub X5 del día (una vez por día). Solo en el teléfono.</small></div><input type="checkbox" id="cBrief"></label>
   <label class="toggle"><div><span>Búsqueda web</span><small>Para noticias, clima, precios y datos actuales</small></div><input type="checkbox" id="cWeb"></label>
   <div id="wakeBox" style="display:none">
     <label class="toggle"><div><span>Activación por voz</span><small id="wakeHint">Diga el nombre y empieza a escuchar, incluso con la app en segundo plano. Funciona sin internet.</small></div><input type="checkbox" id="cWake"></label>
@@ -461,7 +466,7 @@ let pendingReunion = null;    // reunión pedida por voz: arranca cuando Claudio
 const DESK = (!NATIVE && window.claudioDesktop) || null; // app de escritorio (Windows)
 if (DESK) document.documentElement.classList.add('desk', 'mini');
 let gen = 0; // se incrementa en cada interrupción para ignorar callbacks viejos
-const DEF = {key:'', model:'claude-sonnet-5-5', aname:'Claudio', owner:'', name:'señor', ctx:'', voice:'', rate:1.05, pitch:.9, converse:true, web:false, wake:false, pvKey:'', sens:.6, gem:'', aai:'', ghTok:'', ghRepo:''};
+const DEF = {key:'', model:'claude-sonnet-5-5', aname:'Claudio', owner:'', name:'señor', ctx:'', voice:'', rate:1.05, pitch:.9, converse:true, web:false, wake:false, pvKey:'', sens:.6, gem:'', aai:'', ghTok:'', ghRepo:'', hubKey:''};
 let cfg = DEF;
 try { cfg = {...DEF, ...JSON.parse(localStorage.getItem('jarvis.cfg') || '{}')}; } catch {}
 let history = [];
@@ -728,7 +733,7 @@ const saveMem = () => { try { localStorage.setItem('claudio.mem', JSON.stringify
    la tuya es tu UID; un cliente futuro tiene su propio UID y nunca ve la tuya.
    La clave de API de Anthropic NUNCA sube a la nube: vive solo en este dispositivo.
    Sin config, Claudio funciona igual que siempre, con la memoria solo local. */
-const NUBE_SECRETOS = ['key', 'gem', 'aai', 'ghTok', 'pvKey'];
+const NUBE_SECRETOS = ['key', 'gem', 'aai', 'ghTok', 'pvKey', 'hubKey'];
 function fusionarMem(r){
   if (!r || typeof r !== 'object') return;
   const p = r.people || {};
@@ -947,6 +952,29 @@ const TOOLS = [
 TOOLS.push({name:'buscar_conversacion',
   description:'Busca en el historial de conversaciones anteriores (también de días pasados) lo que vos y el usuario hablaron sobre un tema. Usala cuando el usuario se refiera a algo dicho antes ("lo que hablamos ayer", "¿qué te dije sobre tal cosa?", "retomá lo de…") o cuando necesites recordar contexto previo antes de responder que no sabés. Devuelve fragmentos con su fecha.',
   input_schema:{type:'object', properties:{consulta:{type:'string', description:'Palabras clave del tema a buscar'}, dias:{type:'integer', description:'Buscar en los últimos N días (por defecto 30)'}}, required:['consulta']}});
+// Hub Comercial X5: resumen de solo lectura (el mismo que usa el widget del launcher).
+const HUB_X5_API = 'https://script.google.com/macros/s/AKfycbwd9HUXBTCrmuZKglXS7cvPa56RHW3LcQQuXz-OgaMzYVQvcTnUZDA-QOukvf0bWqTu/exec';
+TOOLS.push({name:'ver_hub_x5',
+  description:'Lee el Hub Comercial de X5 (mini CRM): entrevistas de hoy con hora y asesor, próxima entrevista, leads vencidos sin contactar (con atraso), ventas de las últimas 48 h y totales del mes. Usala en el parte del día y cuando el usuario pregunte por el Hub, las entrevistas, los leads o las ventas de X5. Solo lectura.',
+  input_schema:{type:'object', properties:{}}});
+async function verHubX5(){
+  if (!cfg.hubKey) return 'El Hub X5 no está conectado: falta cargar su clave en Protocolos.';
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(HUB_X5_API + '?action=widget&key=' + encodeURIComponent(cfg.hubKey), {signal: ctl.signal});
+    const d = await r.json();
+    if (!d.ok) return d.error === 'sin_autorizacion' ? 'El Hub rechazó la clave: revisala en Protocolos.' : 'El Hub respondió con un error: ' + d.error;
+    const fmt = n => '$' + Math.round(n || 0).toLocaleString('es-AR');
+    return JSON.stringify({
+      totales: {...d.resumen, facturacion_mes: fmt(d.resumen.facturacion_mes)},
+      proxima_entrevista: d.proxima_entrevista,
+      entrevistas_hoy: d.entrevistas_hoy,
+      leads_vencidos: (d.leads_vencidos || []).slice(0, 8).map(l => ({cliente: l.cliente, asesor: l.asignado_a, interes: l.interes, vencio: l.vencio, horas_atraso: Math.round(l.minutos_atraso / 60)})),
+      ventas_48h: (d.ventas_recientes || []).map(v => ({cliente: v.cliente, asesor: v.asesor, vehiculo: v.vehiculo}))
+    });
+  } catch (e){ return 'No pude conectar con el Hub X5' + (e && e.name === 'AbortError' ? ' (tardó demasiado).' : ': ' + ((e && e.message) || e)); }
+  finally { clearTimeout(t); }
+}
 // Encender o apagar la escucha por nombre desde la voz (solo donde existe: APK o escritorio).
 if (NATIVE || DESK) TOOLS.push({name:'control_escucha',
   description:'Enciende o apaga la activación por voz: que ' + AN() + ' escuche su nombre y se despierte solo. Usala cuando el usuario pida volver a escuchar, escuchar de nuevo, activar o reactivar la escucha (activar=true), o dejar de escuchar, apagar o pausar la escucha (activar=false). Confirmá en una frase breve.',
@@ -1417,6 +1445,7 @@ function runTool(name, input){
   if (FO && FOTOS_TOOLS.some(t => t.name === name)) return runFotosTool(name, input);
   if (RU && REUNION_TOOLS.some(t => t.name === name)) return runReunionTool(name, input);
   input = input || {};
+  if (name === 'ver_hub_x5') return verHubX5();
   if (name === 'buscar_conversacion'){
     const q = norm(input.consulta || ''); if (!q) return 'Decime qué tema buscar.';
     const words = q.split(' ').filter(w => w.length > 2);
@@ -1860,12 +1889,12 @@ $('#btnPpl').onclick = () => openSheet('#pplSheet');
 $('#who').onclick = () => { mem.speaker = null; saveMem(); renderWho(); toast('Ahora le hablo a usted, ' + (cfg.name || 'señor') + '.', 2000); };
 
 function fillCfg(){
-  $('#cKey').value = cfg.key; $('#cGem').value = cfg.gem || ''; $('#cAai').value = cfg.aai || ''; $('#cGhTok').value = cfg.ghTok || ''; $('#cGhRepo').value = cfg.ghRepo || ''; $('#cAName').value = cfg.aname; $('#cOwner').value = cfg.owner; $('#cWake').checked = cfg.wake; $('#cSens').value = cfg.sens; refreshWakeUi(); $('#cModel').value = cfg.model; $('#cName').value = cfg.name; $('#cCtx').value = cfg.ctx;
+  $('#cKey').value = cfg.key; $('#cGem').value = cfg.gem || ''; $('#cAai').value = cfg.aai || ''; $('#cGhTok').value = cfg.ghTok || ''; $('#cGhRepo').value = cfg.ghRepo || ''; $('#cHubKey').value = cfg.hubKey || ''; $('#cAName').value = cfg.aname; $('#cOwner').value = cfg.owner; $('#cWake').checked = cfg.wake; $('#cSens').value = cfg.sens; refreshWakeUi(); $('#cModel').value = cfg.model; $('#cName').value = cfg.name; $('#cCtx').value = cfg.ctx;
   $('#cVoice').value = cfg.voice; $('#cRate').value = cfg.rate; $('#cPitch').value = cfg.pitch;
   $('#cConv').checked = cfg.converse; $('#cWeb').checked = cfg.web; $('#cBrief').checked = cfg.brief !== false; updRanges();
 }
 function readCfg(){
-  cfg = {...cfg, aname: $('#cAName').value.trim() || 'Claudio', owner: $('#cOwner').value.trim(), wake: $('#cWake').checked, sens: +$('#cSens').value, key: $('#cKey').value.trim(), gem: $('#cGem').value.trim(), aai: $('#cAai').value.trim(), ghTok: $('#cGhTok').value.trim(), ghRepo: $('#cGhRepo').value.trim(), model: $('#cModel').value, name: $('#cName').value.trim() || 'señor',
+  cfg = {...cfg, aname: $('#cAName').value.trim() || 'Claudio', owner: $('#cOwner').value.trim(), wake: $('#cWake').checked, sens: +$('#cSens').value, key: $('#cKey').value.trim(), gem: $('#cGem').value.trim(), aai: $('#cAai').value.trim(), ghTok: $('#cGhTok').value.trim(), ghRepo: $('#cGhRepo').value.trim(), hubKey: $('#cHubKey').value.trim(), model: $('#cModel').value, name: $('#cName').value.trim() || 'señor',
     ctx: $('#cCtx').value.trim(), voice: $('#cVoice').value, rate: +$('#cRate').value, pitch: +$('#cPitch').value,
     converse: $('#cConv').checked, web: $('#cWeb').checked, brief: $('#cBrief').checked};
 }
@@ -1911,7 +1940,7 @@ async function briefing(){
   followCount = FOLLOW_MAX; // el parte no deja la escucha abierta
   const h = new Date().getHours();
   const saludo = h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
-  await ask('[Parte del día — iniciativa tuya, no lo pidió el usuario] Saludá UNA sola vez con "' + saludo + ', ' + (cfg.name || 'señor') + '" y dale un parte breve del día en una a tres oraciones. Consultá su agenda de hoy con ver_agenda (desde ahora hasta el final del día) y sus mensajes recientes con leer_mensajes, y mencioná solo lo relevante: próximos eventos y mensajes sin responder que parezcan importantes. Si no hay nada para destacar, decílo en una frase amable. No ofrezcas ayuda al final ni repitas el saludo.', {hideUser:true});
+  await ask('[Parte del día — iniciativa tuya, no lo pidió el usuario] Saludá UNA sola vez con "' + saludo + ', ' + (cfg.name || 'señor') + '" y dale un parte breve del día en una a tres oraciones. Consultá su agenda de hoy con ver_agenda (desde ahora hasta el final del día) y sus mensajes recientes con leer_mensajes' + (cfg.hubKey ? ', y el Hub Comercial de X5 con ver_hub_x5' : '') + ', y mencioná solo lo relevante: próximos eventos y mensajes sin responder que parezcan importantes' + (cfg.hubKey ? '; del Hub, cuántas entrevistas hay hoy y la próxima, los leads vencidos (los más atrasados, con su asesor) y si hubo alguna venta reciente. Si el parte se alarga, podés usar hasta cinco oraciones' : '') + '. Si no hay nada para destacar, decílo en una frase amable. No ofrezcas ayuda al final ni repitas el saludo.', {hideUser:true});
   return true;
 }
 function bootDone(withGreeting){
