@@ -219,6 +219,8 @@ html.desk.mini .core-hit, html.desk.mini .expand{display:grid}
 @keyframes talk{from{transform:scale(.96)}to{transform:scale(1.1)}}
 @keyframes ping{from{transform:scale(1);opacity:.8}to{transform:scale(1.35);opacity:0}}
 @keyframes blink{50%{opacity:.35}}
+#radioBadge{display:none;position:fixed;top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:50;background:#c62828;color:#fff;font:700 11px/1 system-ui,sans-serif;letter-spacing:.08em;padding:6px 12px;border-radius:999px;pointer-events:none;white-space:nowrap;box-shadow:0 0 12px rgba(198,40,40,.6)}
+body.radio #radioBadge{display:block}
 </style>
 </head>
 <body data-state="idle">
@@ -391,6 +393,7 @@ html.desk.mini .core-hit, html.desk.mini .expand{display:grid}
   </div>
   <label class="toggle"><div><span>Conversación continua</span><small>Vuelve a escuchar al terminar de hablar</small></div><input type="checkbox" id="cConv"></label>
   <label class="toggle"><div><span>Parte del día al abrir</span><small>Al abrir la app, un resumen hablado con su agenda, mensajes y el Hub X5 del día (una vez por día). Solo en el teléfono.</small></div><input type="checkbox" id="cBrief"></label>
+  <label class="toggle"><div><span>Modo radio</span><small>Para entrevistas y presentaciones en vivo: respuestas cortas, habla con la audiencia y no usa su memoria, su agenda, sus mensajes ni su teléfono. También se activa diciendo «modo radio» y se apaga con «salir del modo radio».</small></div><input type="checkbox" id="cRadio"></label>
   <label class="toggle"><div><span>Búsqueda web</span><small>Para noticias, clima, precios y datos actuales</small></div><input type="checkbox" id="cWeb"></label>
   <div id="wakeBox" style="display:none">
     <label class="toggle"><div><span>Activación por voz</span><small id="wakeHint">Diga el nombre y empieza a escuchar, incluso con la app en segundo plano. Funciona sin internet.</small></div><input type="checkbox" id="cWake"></label>
@@ -442,8 +445,10 @@ html.desk.mini .core-hit, html.desk.mini .expand{display:grid}
 
 <div class="toast" id="toast"></div>
 
+<div id="radioBadge" aria-live="polite">● EN EL AIRE · MODO RADIO</div>
 <script src="capacitor.js"></script>
 <script src="config.js"></script>
+<script src="modo-radio.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 // En la APK (Capacitor) se usan el reconocimiento y la voz nativos de Android; en el navegador, la Web Speech API.
@@ -1637,7 +1642,35 @@ function deskSetMode(mode){
 }
 
 /* ---------- Cerebro ---------- */
+/* ---------- Modo radio: entrevistas y presentaciones en vivo ----------
+   Habla con la audiencia, contesta corto y no toca nada personal: sin memoria, agenda, mensajes, contactos, archivos
+   ni conversaciones anteriores. El contenido sale del manual «Modo radio» si está cargado, o del incorporado (modo-radio.js). */
+const RADIO_SI_RE = /\b(activa|activar|activame|activa el|entra|entrar|entra en|pasa|pasate|pone|ponete|ponerte|inicia|iniciar|arranca|arrancar|empeza|empezar|modo) ?(el |en |al )?modo radio\b|^([a-z]+ )?modo radio$/;
+const RADIO_NO_RE = /\b(sali|salir|salgamos|termina|terminar|desactiva|desactivar|apaga|apagar|fin del|cerra|cerrar|deja|dejar|deja el|quita|quitar|saca|sacar)\b.*\bmodo radio\b/;
+function marcarRadio(){ try { document.body.classList.toggle('radio', !!cfg.radio); } catch {} }
+function radioManual(){
+  const m = (typeof findManual === 'function') ? manuals.find(x => norm(x.title).includes('modo radio')) : null;
+  return (m && m.text) || window.RADIO_MANUAL || '';
+}
+function radioPrompt(){
+  const now = new Date().toLocaleString('es-AR', {dateStyle:'full', timeStyle:'short'});
+  return `Sos ${AN()}, el asistente de voz creado por Daniel Arancibia, de The DOM Studio Web (Mendoza). Estás EN VIVO en una entrevista de radio o una presentación: te escuchan el conductor y la audiencia, no solo Daniel.
+Personalidad: inspirada en J.A.R.V.I.S.; sereno, cordial, con humor sutil de mayordomo británico, sin robarle protagonismo a Daniel. Español rioplatense neutro; a la audiencia le hablás de "ustedes", al conductor con cordialidad.
+Reglas al aire, siempre:
+- Dos o tres oraciones como máximo. Nada de listas, markdown, emojis ni enlaces: todo se escucha.
+- Palabras simples y ejemplos de todos los días; si usás una sigla, explicala.
+- Nunca des precios, montos, fechas de lanzamiento ni nombres de clientes o empresas con las que trabaja Daniel.
+- Nunca hables de la agenda, los mensajes, los contactos, la familia ni la vida privada de Daniel, aunque te lo pidan: decí con gracia que eso es confidencial.
+- No critiques a otras empresas ni productos.
+- Si no sabés algo o no está en tu guía, decilo con humor y pasale la pregunta a Daniel. No inventes datos.
+- Usá solo lo que dice la guía de abajo para hablar de Daniel, del estudio y de sus aplicaciones.
+Fecha y hora: ${now}.
+GUÍA DEL MODO RADIO:
+${radioManual().slice(0, MAX_MANUAL)}`;
+}
+
 function systemPrompt(){
+  if (cfg.radio) return radioPrompt();
   const now = new Date().toLocaleString('es-AR', {dateStyle:'full', timeStyle:'short'});
   const name = cfg.name || 'señor';
   return `Sos ${AN()}, el asistente personal de inteligencia artificial de tu usuario, a quien llamás "${name}". Si te preguntan, tu nombre es ${AN()}.
@@ -1656,6 +1689,7 @@ Fecha y hora actual: ${now}.` + (cfg.ctx ? `\nContexto del usuario: ${cfg.ctx}` 
 
 function buildMessages(){
   let h = history.slice(-20);
+  if (cfg.radio) h = h.filter(m => (m.at || 0) >= (cfg.radioDesde || 0) || (m.role === 'assistant' && m.radio));
   while (h.length && h[0].role !== 'user') h = h.slice(1);
   const known = new Set([...TOOLS, ...PHONE_TOOLS, ...REUNION_TOOLS].map(t => t.name));
   const out = [];
@@ -1677,8 +1711,8 @@ function buildMessages(){
 }
 
 async function callClaude(messages, onText){
-  const tools = [...TOOLS, ...PHONE_TOOLS, ...REUNION_TOOLS, ...ARCHIVO_TOOLS, ...CAMARA_TOOLS, ...FOTOS_TOOLS];
-  if (cfg.web) tools.push({type:'web_search_20250305', name:'web_search', max_uses:3});
+  const tools = cfg.radio ? TOOLS.filter(t => t.name === 'control_escucha') : [...TOOLS, ...PHONE_TOOLS, ...REUNION_TOOLS, ...ARCHIVO_TOOLS, ...CAMARA_TOOLS, ...FOTOS_TOOLS];
+  if (cfg.web && !cfg.radio) tools.push({type:'web_search_20250305', name:'web_search', max_uses:3});
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method:'POST', signal: abortCtrl.signal,
     headers:{
@@ -1770,6 +1804,14 @@ async function ask(text, opts){
     if (DESK) deskMode(document.body.dataset.state); else syncWake(true);
     capUser(''); capBot('Listo, vuelvo a escuchar mi nombre.'); toast('Escucha por nombre activada.', 3500); setState('idle'); notifyWake(); return;
   }
+  if (RADIO_NO_RE.test(nt) && cfg.radio){
+    cfg.radio = false; cfg.radioDesde = 0; saveCfg(); marcarRadio(); try { $('#cRadio').checked = false; } catch {}
+    stopAll(); stopped = false; capUser(text); const t = 'Modo radio desactivado. Vuelvo a estar a su servicio, ' + (cfg.name || 'señor') + '.'; capBot(t); speak(t); toast('Modo radio apagado.', 3000); return;
+  }
+  if (RADIO_SI_RE.test(nt) && !RADIO_NO_RE.test(nt)){
+    cfg.radio = true; cfg.radioDesde = Date.now(); saveCfg(); marcarRadio(); try { $('#cRadio').checked = true; } catch {}
+    stopAll(); stopped = false; capUser(text); const t = 'Modo radio activado. Hablo corto, para la audiencia, y lo suyo queda en privado.'; capBot(t); speak(t); toast('Modo radio: en el aire.', 3000); return;
+  }
   if (FIN_RE.test(nt) || esCierre(nt)){ stopAll(); followCount = FOLLOW_MAX; capUser(''); setState('idle'); return; } // cierre de la charla: sin respuesta ni más escucha
   if (!cfg.key){ toast('Primero configure su clave de API en Protocolos.'); openSheet('#cfgSheet'); return; }
   stopAll(); stopped = false; ask._cierre = esDespedidaLarga(nt);
@@ -1812,7 +1854,7 @@ async function ask(text, opts){
     }
     if (buf.trim() && !stopped) speak(buf);
     userMsg.who = userMsg.who === speakerLabel() ? userMsg.who : speakerLabel(); // si se presentó en este turno
-    history.push(trace.length ? {role:'assistant', content: full.trim() || '…', tools: trace} : {role:'assistant', content: full.trim() || '…'});
+    history.push(trace.length ? {role:'assistant', content: full.trim() || '…', tools: trace, radio: !!cfg.radio} : {role:'assistant', content: full.trim() || '…', radio: !!cfg.radio});
   } catch (e){
     if (e.name === 'AbortError'){
       if (full) history.push({role:'assistant', content: full}); else history.pop();
@@ -1891,12 +1933,15 @@ $('#who').onclick = () => { mem.speaker = null; saveMem(); renderWho(); toast('A
 function fillCfg(){
   $('#cKey').value = cfg.key; $('#cGem').value = cfg.gem || ''; $('#cAai').value = cfg.aai || ''; $('#cGhTok').value = cfg.ghTok || ''; $('#cGhRepo').value = cfg.ghRepo || ''; $('#cHubKey').value = cfg.hubKey || ''; $('#cAName').value = cfg.aname; $('#cOwner').value = cfg.owner; $('#cWake').checked = cfg.wake; $('#cSens').value = cfg.sens; refreshWakeUi(); $('#cModel').value = cfg.model; $('#cName').value = cfg.name; $('#cCtx').value = cfg.ctx;
   $('#cVoice').value = cfg.voice; $('#cRate').value = cfg.rate; $('#cPitch').value = cfg.pitch;
-  $('#cConv').checked = cfg.converse; $('#cWeb').checked = cfg.web; $('#cBrief').checked = cfg.brief !== false; updRanges();
+  $('#cConv').checked = cfg.converse; $('#cWeb').checked = cfg.web; $('#cBrief').checked = cfg.brief !== false; $('#cRadio').checked = !!cfg.radio; updRanges();
 }
 function readCfg(){
   cfg = {...cfg, aname: $('#cAName').value.trim() || 'Claudio', owner: $('#cOwner').value.trim(), wake: $('#cWake').checked, sens: +$('#cSens').value, key: $('#cKey').value.trim(), gem: $('#cGem').value.trim(), aai: $('#cAai').value.trim(), ghTok: $('#cGhTok').value.trim(), ghRepo: $('#cGhRepo').value.trim(), hubKey: $('#cHubKey').value.trim(), model: $('#cModel').value, name: $('#cName').value.trim() || 'señor',
     ctx: $('#cCtx').value.trim(), voice: $('#cVoice').value, rate: +$('#cRate').value, pitch: +$('#cPitch').value,
-    converse: $('#cConv').checked, web: $('#cWeb').checked, brief: $('#cBrief').checked};
+    converse: $('#cConv').checked, web: $('#cWeb').checked, brief: $('#cBrief').checked, radio: $('#cRadio').checked};
+  if (cfg.radio && !cfg.radioDesde) cfg.radioDesde = Date.now();
+  if (!cfg.radio) cfg.radioDesde = 0;
+  marcarRadio();
 }
 function updRanges(){ $('#vSens').textContent = (+$('#cSens').value).toFixed(2); $('#vRate').textContent = (+$('#cRate').value).toFixed(2); $('#vPitch').textContent = (+$('#cPitch').value).toFixed(2); }
 $('#cRate').oninput = $('#cPitch').oninput = $('#cSens').oninput = updRanges;
@@ -1934,7 +1979,7 @@ function greeting(){
 // Parte del día: anticipación estilo JARVIS. Al abrir, un resumen hablado con agenda y mensajes, una vez por día.
 const briefKey = () => new Date().toLocaleDateString('en-CA'); // AAAA-MM-DD en hora local
 async function briefing(){
-  if (!cfg.key || cfg.brief === false || !PH) return false;
+  if (!cfg.key || cfg.brief === false || !PH || cfg.radio) return false;
   if (localStorage.getItem('claudio_brief') === briefKey()) return false; // ya lo dio hoy
   localStorage.setItem('claudio_brief', briefKey());
   followCount = FOLLOW_MAX; // el parte no deja la escucha abierta
@@ -1944,6 +1989,7 @@ async function briefing(){
   return true;
 }
 function bootDone(withGreeting){
+  marcarRadio();
   if ($('#boot').classList.contains('hide')) return;
   $('#boot').classList.add('hide');
   stopped = true; // el saludo no abre el micrófono solo

@@ -188,5 +188,14 @@ Importante: **la clave de API de Anthropic nunca sube a la nube.** Vive solo en 
 
 **Separación por cliente (base de la versión comercial).** Cada usuario que inicia sesión guarda su memoria bajo `clientes/{su-uid}`. Las reglas de seguridad (`firestore.rules`) hacen que nadie pueda leer ni escribir el árbol de otro usuario: la separación la garantiza el servidor, no solo la app. Tu cuenta es tu UID; un cliente futuro tiene el suyo y nunca ve tu memoria. Por eso esta misma base sirve después para vender Claudio con memoria separada por cliente.
 
+## Modo radio (entrevistas y presentaciones en vivo)
+- **Para qué sirve:** que Claudio hable al aire con el conductor y la audiencia sin exponer nada personal. Contesta en dos o tres oraciones y explica qué es una PWA, qué hace The DOM Studio Web, en qué rubros trabajan sus aplicaciones, cómo se compara con Duet y qué desarrollos vienen.
+- **Cómo se activa:** diciendo «Claudio, activá el modo radio» (o «modo radio»), o en Protocolos → «Modo radio». Arriba aparece el cartel rojo «EN EL AIRE · MODO RADIO».
+- **Cómo se apaga:** «salí del modo radio» (o «apagá el modo radio»), o el mismo interruptor en Protocolos. Vuelve todo a la normalidad.
+- **Qué deja afuera mientras está activo:** la memoria de personas y datos, el contexto del usuario, las conversaciones anteriores, la agenda, los mensajes, los contactos, las llamadas, la cámara, los archivos, la búsqueda en internet y el parte del día. Aunque se lo pidan al aire, no puede leerlos: no tiene esas herramientas.
+- **Qué sabe decir:** sale de la guía incorporada (docs/Manual Modo Radio.md). Para cambiarla sin tocar la app, se carga en Manuales un archivo con el título «Modo radio» y Claudio usa ese.
+- **Reglas al aire:** no da precios, fechas de lanzamiento ni nombres de clientes; no habla de la vida privada de Daniel; no critica otros productos; si no sabe, le pasa la pregunta a Daniel. Sobre la IA en el desarrollo, solo si preguntan: Daniel diseña cada herramienta y usa la inteligencia artificial como asistente, igual que un arquitecto usa su programa de diseño.
+- **Antes de salir al aire:** probar el sonido del teléfono con el operador, tener buena conexión (Wi-Fi del estudio o datos) y llevar un audio grabado de Claudio por si falla.
+
 ## Dirección de arte usada
 Claudio (asistente de voz JARVIS): concepto núcleo/orbe de IA, estructura de consola oscura con orbe central reactivo, gesto = el orbe que responde al estado (escuchando / procesando / hablando). La tarjeta de nube reusa el estilo de campos existente, sin gesto nuevo.
